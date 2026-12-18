@@ -19,9 +19,10 @@ class XYZCalendar_Extension: NSObject {
 
 // MARK:- Create--(添加)
 public extension EKEvent{
+    @MainActor
     func CalSave(succeeded : (() -> Void)? = nil,failed : (() -> Void)? = nil ){
         let eventStore = EKEventStore()
-        eventStore.requestAccess(to: .event, completion: {granted, error in
+        eventStore.xyzRequestAccess(to: .event, completion: {granted, error in
             guard granted  else{failed?();print("没有授予权限，需要跳出弹出框提示用户进行跳转权限修改");return;}//失败后执行}
             if let error = error{
                 print("错误信息")
@@ -74,12 +75,14 @@ public extension EKEvent{
 
 // MARK:- Retrieve--(读取查询) All--获取所有数据
 public extension String{
+    @MainActor
     func FetchWithID(GetBackEvent: @escaping (EKEvent?,EKEventStore?) -> Void,succeeded : (() -> Void)? = nil,failed : (() -> Void)? = nil ){
         XYZEvent.Calendar.FetchWith(id: self, GetBackEvent: GetBackEvent)
     }
 }
 // MARK:- Update--(更新)
 public extension EKEvent{
+    @MainActor
     func CalUpdate(succeeded : (() -> Void)? = nil,failed : (() -> Void)? = nil ){
         XYZEvent.Calendar.Update(CalendarX: self, NewDate: self.startDate, ToNewDate: self.endDate) { (eventXX) in
             guard let _ = eventXX else{failed?();return}
@@ -89,6 +92,7 @@ public extension EKEvent{
 }
 // MARK:- Delete--(删除)
 public extension EKEvent{
+    @MainActor
     func CalDelete(succeeded : (() -> Void)? = nil,failed : (() -> Void)? = nil ){
         XYZEvent.Calendar.delete(id: self.calendarItemExternalIdentifier, succeeded: succeeded, failed: failed)
     }

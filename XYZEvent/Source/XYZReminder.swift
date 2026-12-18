@@ -9,6 +9,7 @@
 import UIKit
 import EventKit
 
+@MainActor
 public class XYZReminderKit: NSObject {
     
 }
@@ -22,23 +23,20 @@ public extension XYZReminderKit{
     func Add(title:String,notes:String,dueDate:Date,dueDateComponents:DateComponents,succeeded : @escaping (String?) -> Void,failed : @escaping () -> Void) {
         //获取"提醒"的访问授权
         let eventStore = EKEventStore()
-        let dueDateComponents:DateComponents = dueDateComponents //dueDate.dateComponentFrom()
-        eventStore.requestAccess(to: .reminder) {
-            (granted: Bool, error: Error?) in
-            DispatchQueue.main.async {
-                //创建提醒条目
-                let reminder = EKReminder(eventStore: eventStore)
-                reminder.title = title
-                reminder.notes = notes
-                let alarm = EKAlarm(absoluteDate: dueDate)
-                reminder.addAlarm(alarm)
-                reminder.dueDateComponents = dueDateComponents
-                reminder.calendar = eventStore.defaultCalendarForNewReminders()
-                //保存提醒事项
-                do {try eventStore.save(reminder, commit: true);print("保存成功！")
-                    succeeded(reminder.calendarItemIdentifier)
-                    //                弹出成功提醒//询问是否跳转至提醒事项中//                    XYZAlert.presentAlert(VC: self)
-                }catch{print("创建提醒失败: \(error)")}
+        eventStore.xyzRequestAccess(to: .reminder) { granted, error in
+            guard granted, error == nil else { failed(); return }
+            let reminder = EKReminder(eventStore: eventStore)
+            reminder.title = title
+            reminder.notes = notes
+            reminder.addAlarm(EKAlarm(absoluteDate: dueDate))
+            reminder.dueDateComponents = dueDateComponents
+            reminder.calendar = eventStore.defaultCalendarForNewReminders()
+            do {
+                try eventStore.save(reminder, commit: true)
+                succeeded(reminder.calendarItemIdentifier)
+            } catch {
+                print("创建提醒失败: \(error)")
+                failed()
             }
         }
         
@@ -47,6 +45,7 @@ public extension XYZReminderKit{
 
 //添加一个提醒事项
 public extension Date{
+    @MainActor
     func AddNewReminder(title:String,notes:String,dueDate:Date,dueDateComponents:DateComponents,succeeded : @escaping (String?) -> Void,failed : @escaping () -> Void) {
         XYZEvent.Reminder.Add(title: title, notes: notes, dueDate: dueDate, dueDateComponents: dueDateComponents, succeeded: succeeded, failed: failed)
     }
@@ -54,38 +53,25 @@ public extension Date{
 
 // MARK:- Retrieve--(读取查询) All--获取所有数据
 public extension XYZReminderKit{
-    func FetchWithId(id:String,GetBackEvent: @escaping (EKReminder?,EKEventStore?) -> Void) {// 在取得提醒之前，需要先获取授权
+    func FetchWithId(id:String,GetBackEvent: @escaping (EKReminder?,EKEventStore?) -> Void) {
         let eventStore = EKEventStore()
-        eventStore.requestAccess(to: .reminder) {(granted: Bool, error: Error?) in
-            guard granted else{print("获取提醒失败！需要授权允许对提醒事项的访问。");GetBackEvent(nil,nil);return}
-            // 获取授权后，我们可以得到所有的提醒事项
-            let predicate = eventStore.predicateForReminders(in: nil)
-            eventStore.fetchReminders(matching: predicate, completion: {
-                (remindersX: [EKReminder]?) -> Void in
-                guard let reminders = remindersX else{GetBackEvent(nil,nil);return}
-                let getBackReminders =  reminders.compactMap({ (getReminder) -> EKReminder? in
-                    guard getReminder.calendarItemIdentifier == id else{ GetBackEvent(nil,nil);return nil}
-                    //这句必须使用如果不使用闭包返回有问题，需要排查具体原因
-                    print("用于对比ReminderX是😺😺😺😺😺😺");print(getReminder as Any)
-                    return getReminder
-                   
-                })
-                guard let reminderYes = getBackReminders.first else{GetBackEvent(nil,nil);return}
-                DispatchQueue.main.async {GetBackEvent(reminderYes,eventStore)}
-            })
+        eventStore.xyzRequestAccess(to: .reminder) { granted, _ in
+            guard granted, let reminder = eventStore.calendarItem(withIdentifier: id) as? EKReminder else {
+                GetBackEvent(nil, nil)
+                return
+            }
+            GetBackEvent(reminder, eventStore)
         }
     }
-    func FetchAll(GetBackEvent: @escaping ([EKReminder]?,EKEventStore?) -> Void) {// 在取得提醒之前，需要先获取授权
+
+    func FetchAll(GetBackEvent: @escaping ([EKReminder]?,EKEventStore?) -> Void) {
         let eventStore = EKEventStore()
-        eventStore.requestAccess(to: .reminder) {(granted: Bool, error: Error?) in
-            guard granted else{print("获取提醒失败！需要授权允许对提醒事项的访问。");GetBackEvent(nil,nil);return}
-            // 获取授权后，我们可以得到所有的提醒事项
-            let predicate = eventStore.predicateForReminders(in: nil)
-            eventStore.fetchReminders(matching: predicate, completion: {(reminders: [EKReminder]?) -> Void in
-                //这句必须使用如果不使用闭包返回有问题，需要排查具体原因
-                print(reminders as Any)
-                DispatchQueue.main.async {GetBackEvent(reminders,eventStore)}
-            })
+        eventStore.xyzRequestAccess(to: .reminder) { granted, _ in
+            guard granted else { GetBackEvent(nil, nil); return }
+            eventStore.xyzFetchReminderIDs { identifiers in
+                let reminders = identifiers?.compactMap { eventStore.calendarItem(withIdentifier: $0) as? EKReminder }
+                GetBackEvent(reminders, eventStore)
+            }
         }
     }
 }
@@ -124,31 +110,17 @@ public extension XYZReminderKit{
     
     // MARK:- 切换任务完成状态
     func toggleComplete(With id:String,succeeded : @escaping () -> Void,failed : @escaping () -> Void) {
-        let eventStore = EKEventStore()
-        eventStore.requestAccess(to: .reminder, completion: { (granted: Bool, error: Error?) in
-            guard granted else{print("获取提醒失败！需要授权允许对提醒事项的访问。");failed();return}
-            // 获取授权后，我们可以得到所有的提醒事项
-            let predicate = eventStore.predicateForReminders(in: nil)
-            eventStore.fetchReminders(matching: predicate, completion: {(remindersX: [EKReminder]?) -> Void in
-                guard let reminders = remindersX else{failed();return}
-                let getBackReminders =  reminders.compactMap({ (getReminder) -> EKReminder? in
-                    guard getReminder.calendarItemIdentifier == id else{ failed();return nil}
-                    //这句必须使用如果不使用闭包返回有问题，需要排查具体原因
-                    print("用于对比ReminderX是😺😺😺😺😺😺");print(getReminder as Any)
-                    return getReminder
-                })
-                guard let reminderYes = getBackReminders.first else{failed();return}
-                DispatchQueue.main.async {
-                    //保存提醒事项
-                    do {
-                        reminderYes.isCompleted =  !reminderYes.isCompleted
-                        try eventStore.save(reminderYes, commit: true)
-                        succeeded()
-                    }catch{failed();print("删除失败: \(error)")}
-                }
-                        
-            })
-        })
+        FetchWithId(id: id) { reminder, store in
+            guard let reminder, let store else { failed(); return }
+            do {
+                reminder.isCompleted.toggle()
+                try store.save(reminder, commit: true)
+                succeeded()
+            } catch {
+                print("更新失败: \(error)")
+                failed()
+            }
+        }
     }
     //        let formatter = DateFormatter.init()
     //        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -158,34 +130,16 @@ public extension XYZReminderKit{
 // MARK:- Delete--(删除)
 public extension XYZReminderKit{
     func delete(With id:String,succeeded : @escaping () -> Void,failed : @escaping () -> Void) {
-        let eventStore = EKEventStore()
-        //        let formatter = DateFormatter.init()
-        //        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        //        let date = formatter.date(from: "2019-04-26 18:07:00")
-        eventStore.requestAccess(to: .reminder, completion: { (granted: Bool, error: Error?) in
-            
-            if granted{
-                
-                // 获取授权后，我们可以得到所有的提醒事项
-                let predicate = eventStore.predicateForReminders(in: nil)
-                eventStore.fetchReminders(matching: predicate, completion: {
-                    (reminders: [EKReminder]?) -> Void in
-                    
-                    //遍历所有提醒并删除
-                    for reminder in reminders! {
-                        
-                        if reminder.calendarItemIdentifier == id{
-                            //保存提醒事项
-                            do {
-                                try eventStore.remove(reminder, commit: true)
-                                print("删除成功！")
-                                succeeded()
-                            }catch{failed();print("删除失败: \(error)")}
-                        }
-                    }
-                })
-            }else{print("获取提醒失败！需要授权允许对提醒事项的访问。")}
-        })
+        FetchWithId(id: id) { reminder, store in
+            guard let reminder, let store else { failed(); return }
+            do {
+                try store.remove(reminder, commit: true)
+                succeeded()
+            } catch {
+                print("删除失败: \(error)")
+                failed()
+            }
+        }
     }
 }
 

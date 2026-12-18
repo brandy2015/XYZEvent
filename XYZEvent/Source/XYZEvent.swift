@@ -9,6 +9,7 @@
 import UIKit
 import EventKit
 import UserNotifications
+@MainActor
 public class XYZEvent: NSObject {
     // MARK: - 系统提醒事项
     public static let Reminder = XYZReminderKit()
@@ -23,7 +24,7 @@ public extension XYZEvent{
     //// MARK:-//    获取ing reminder权限
     static func requestReminderAccess(VC:UIViewController) {
         let eventStore = EKEventStore();print("获取ing reminder权限")
-        eventStore.requestAccess(to: .reminder) { (Succeeded, errorX) in
+        eventStore.xyzRequestAccess(to: .reminder) { (Succeeded, errorX) in
             DispatchQueue.main.async {
                 if Succeeded{print("成功获取reminder权限")
                 }else {      print("获取权限reminder失败")
@@ -34,7 +35,7 @@ public extension XYZEvent{
     //// MARK:-//获取ing  Calendar权限
     static func requestCalendarAccess(VC:UIViewController) {print("获取Ing   Calendar权限")
         let eventStore = EKEventStore()
-        eventStore.requestAccess(to: .event) { (Succeeded, errorX) in
+        eventStore.xyzRequestAccess(to: .event) { (Succeeded, errorX) in
             DispatchQueue.main.async {
                 if Succeeded{print("成功获取Calendar权限")
                 }else {XYZAlert(VC: VC).presentCalendar();print("获取权限Calendar失败");print(errorX as Any)}
@@ -126,3 +127,31 @@ private class XYZAlert: NSObject {
 //extension TodoItemRLObject {
 //
 //}
+
+extension EKEventStore {
+    // Only the permission result crosses the callback boundary; callers keep
+    // their store, model objects and UI completion handlers on MainActor.
+    @MainActor
+    func xyzRequestAccess(to entity: EKEntityType, completion: @escaping @MainActor (Bool, Error?) -> Void) {
+        let reply: @Sendable (Bool, Error?) -> Void = { granted, error in
+            Task { @MainActor in completion(granted, error) }
+        }
+        if #available(iOS 17.0, *) {
+            switch entity {
+            case .event: requestFullAccessToEvents(completion: reply)
+            case .reminder: requestFullAccessToReminders(completion: reply)
+            @unknown default: completion(false, nil)
+            }
+        } else {
+            requestAccess(to: entity, completion: reply)
+        }
+    }
+
+    @MainActor
+    func xyzFetchReminderIDs(completion: @escaping @MainActor ([String]?) -> Void) {
+        fetchReminders(matching: predicateForReminders(in: nil)) { @Sendable reminders in
+            let identifiers = reminders?.map { $0.calendarItemIdentifier }
+            Task { @MainActor in completion(identifiers) }
+        }
+    }
+}

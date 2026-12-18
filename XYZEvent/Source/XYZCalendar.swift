@@ -13,6 +13,7 @@ import EventKit
 
 //XYZCalendarKit().只查询本地日历中的时间前后3个月()
 
+@MainActor
 public class XYZCalendarKit{
     
 }
@@ -27,7 +28,7 @@ public extension XYZCalendarKit{
         let eventStore = EKEventStore()
         
         // 'EKEntityType.reminder' or 'EKEntityType.event'
-        eventStore.requestAccess(to: .event, completion: {
+        eventStore.xyzRequestAccess(to: .event, completion: {
             granted, error in
             
             guard granted  else{
@@ -91,7 +92,7 @@ public extension XYZCalendarKit{
         
         let eventStore = EKEventStore()
         // 请求日历事件
-        eventStore.requestAccess(to: .event, completion: {
+        eventStore.xyzRequestAccess(to: .event, completion: {
             granted, error in
             
             guard granted else{
@@ -143,7 +144,7 @@ public extension XYZCalendarKit{
         
         let eventStore = EKEventStore()
         // 请求日历事件
-        eventStore.requestAccess(to: .event, completion: {
+        eventStore.xyzRequestAccess(to: .event, completion: {
             granted, error in
             
             guard granted else{
@@ -187,7 +188,7 @@ public extension XYZCalendarKit{
         
         let eventStore = EKEventStore()
         // 请求日历事件
-        eventStore.requestAccess(to: .event, completion: {
+        eventStore.xyzRequestAccess(to: .event, completion: {
             granted, error in
             
             guard granted else{
@@ -301,7 +302,7 @@ public extension XYZCalendarKit{
         //        let formatter = DateFormatter.init()
         //        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         //        let date = formatter.date(from: "2019-04-26 18:07:00")
-        eventStore.requestAccess(to: .event, completion: { (granted: Bool, error: Error?) in
+        eventStore.xyzRequestAccess(to: .event, completion: { (granted: Bool, error: Error?) in
             print("XXXXXXXX!!!!!!22222")
             
             if granted{

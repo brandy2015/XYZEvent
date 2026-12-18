@@ -23,10 +23,11 @@ public extension EKReminder{}
 
 // MARK:- Create--(添加)
 public extension EKReminder{
+    @MainActor
     func ReminderSave(succeeded : (() -> Void)? = nil,failed : (() -> Void)? = nil ){
         //获取"提醒"的访问授权
         let eventStore = EKEventStore()
-        eventStore.requestAccess(to: .reminder) {
+        eventStore.xyzRequestAccess(to: .reminder) {
             (granted: Bool, error: Error?) in
             DispatchQueue.main.async {
                 guard granted  else{failed?();print("没有授予权限，需要跳出弹出框提示用户进行跳转权限修改");return}//失败后执行
@@ -41,11 +42,13 @@ public extension EKReminder{
 }
 
 public extension String{// MARK:- Retrieve--(读取查询) All--获取所有数据
+    @MainActor
     func FetchWithID(GetBackEvent: @escaping (EKReminder?,EKEventStore?) -> Void,succeeded : (() -> Void)? = nil,failed : (() -> Void)? = nil ){
         XYZEvent.Reminder.FetchWithId(id: self, GetBackEvent: GetBackEvent)
     }
 }
 public extension EKReminder{// MARK:- Update--(更新)
+    @MainActor
     func ReminderUpdate(succeeded : (() -> Void)? = nil,failed : (() -> Void)? = nil ){
         XYZEvent.Reminder.Update(ReminderX: self) { (eventXX,_)  in
             if let _ = eventXX{if let succeeded = succeeded{succeeded()}}else{if let failed = failed{failed()}}
@@ -53,6 +56,7 @@ public extension EKReminder{// MARK:- Update--(更新)
     }
 }
 public extension EKReminder{// MARK:- Delete--(删除)
+    @MainActor
     func ReminderDelete(succeeded : (() -> Void)? = nil,failed : (() -> Void)? = nil ){
         XYZEvent.Reminder.delete(With: self.calendarItemIdentifier, succeeded: {
             if let succeeded = succeeded{ succeeded()}
